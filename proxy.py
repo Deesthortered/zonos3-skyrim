@@ -1,7 +1,10 @@
 """SkyrimNet-facing front of the ZONOS3 server.
 
-SkyrimNet's "OpenAI-compatible" TTS engine posts to <endpoint>/v1/audio/speech.
-How it packs the reference voice clip and its transcript is not documented,
+SkyrimNet's "OpenAI-compatible" TTS engine (seen 2026-12-25, SkyrimNet 1.4.2) first
+registers each voice: POST /v1/audio/voices, multipart {ref_audio: WAV, ref_text, title},
+and expects {"voice_id"}; then POST /v1/audio/speech JSON {input, voice: <id>, language,
+model "higgs", response_format "wav", seed, speed, temperature, top_k, top_p}.
+This was not documented,
 while zonos3-server's own /v1/audio/speech refuses every field it does not
 know (HTTP 422). This proxy sits in between:
 
@@ -51,6 +54,7 @@ SPY_MAX = int(os.environ.get("SPY_MAX", "20"))
 SPY_TEXT = os.environ.get("SPY_TEXT", "false").lower() == "true"
 LOG_TEXT = os.environ.get("LOG_TEXT", "false").lower() == "true"
 TIMEOUT = float(os.environ.get("UPSTREAM_TIMEOUT", "300"))
+CLIENT_SAMPLING = os.environ.get("CLIENT_SAMPLING", "false").lower() == "true"
 
 # Field names SkyrimNet (or any OpenAI-style client) might use.
 TEXT_KEYS = ("input", "text")
@@ -357,6 +361,11 @@ async def speech(request: Request):
         return JSONResponse({"error": "no input text"}, status_code=400)
 
     gen = {k: v for k, v in payload.items() if k in PASSTHROUGH}
+    if not CLIENT_SAMPLING and payload.get("model") != "zonos3":
+        # SkyrimNet sends its Higgs sampling (temperature 0.8, top_p 0.8, top_k 30): keep the
+        # ZONOS3 defaults we listened to instead. CLIENT_SAMPLING=true passes them on.
+        for k in ("temperature", "top_p", "topk", "min_p"):
+            gen.pop(k, None)
     ref, ref_key = None, None
     for k in AUDIO_KEYS:
         ref = _decode_audio(payload.get(k))
