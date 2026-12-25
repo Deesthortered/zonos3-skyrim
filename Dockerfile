@@ -30,8 +30,11 @@ RUN git clone https://github.com/Zyphra/ZONOS3-Mini.git /src && \
 WORKDIR /src/servers/ggml
 # GGML_NATIVE=OFF: the binary must run on any x86-64 CPU (the RunPod lesson
 # from whisper.cpp, SIGILL with a native build).
+# --allow-shlib-undefined: libcuda.so.1 comes from the NVIDIA driver at run
+# time and is not in the build image (same flag as llama.cpp's CUDA image).
 RUN cmake -B build -DCMAKE_BUILD_TYPE=Release \
         -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES="$CUDA_ARCHS" \
+        -DCMAKE_EXE_LINKER_FLAGS="-Wl,--allow-shlib-undefined" \
         -DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON && \
     cmake --build build -j"$JOBS" --target zonos3-server zonos3-cli
 RUN mkdir -p /out/bin /out/lib && \
