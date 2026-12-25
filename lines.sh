@@ -44,12 +44,12 @@ if [ "${CONCAT:-0}" = 1 ]; then
             [ -f "$f" ] || continue
             if [ -z "$first" ]; then
                 first=$f; sr=$(ffprobe -v error -select_streams a:0 -show_entries stream=sample_rate -of csv=p=0 "$f")
-                ffmpeg -v error -y -f lavfi -i "anullsrc=r=$sr:cl=mono" -t "${GAP:-0.5}" -c:a pcm_s16le "$OUT/.gap.wav"
+                ffmpeg -nostdin -v error -y -f lavfi -i "anullsrc=r=$sr:cl=mono" -t "${GAP:-0.5}" -c:a pcm_s16le "$OUT/.gap.wav"
             fi
             printf "file '%s'\nfile '%s'\n" "$f" "$OUT/.gap.wav" >> "$lst"
         done < "$IN"
         if [ -n "$first" ]; then
-            ffmpeg -v error -y -f concat -safe 0 -i "$lst" -ar "$sr" -ac 1 -c:a pcm_s16le "$OUT/scene-x$k.wav" \
+            ffmpeg -nostdin -v error -y -f concat -safe 0 -i "$lst" -ar "$sr" -ac 1 -c:a pcm_s16le "$OUT/scene-x$k.wav" \
                 && echo "scene: $OUT/scene-x$k.wav ($(ffprobe -v error -show_entries format=duration -of csv=p=0 "$OUT/scene-x$k.wav") s)"
         fi
         rm -f "$lst"
