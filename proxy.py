@@ -22,6 +22,7 @@ live in memory only.
 """
 import base64
 import binascii
+import hashlib
 import json
 import logging
 import os
@@ -42,6 +43,8 @@ LANGUAGE = os.environ.get("TTS_LANGUAGE", "ru")
 RU_STRESS = os.environ.get("RU_STRESS", "off").lower()
 SPEAKER_MODE = os.environ.get("ZONOS3_SPEAKER_MODE", "")  # "", "reference" or "embedding"
 VOICES_DIR = os.environ.get("VOICES_DIR", "/workspace/voices")
+# Clips SkyrimNet registers via POST /v1/audio/voices (game voice samples, no dialogue).
+REGISTER_DIR = os.environ.get("REGISTER_DIR", "/workspace/registered")
 SPY = os.environ.get("SPY", "true").lower() == "true"
 SPY_DIR = os.environ.get("SPY_DIR", "/workspace/requests")
 SPY_MAX = int(os.environ.get("SPY_MAX", "20"))
@@ -164,6 +167,19 @@ def normalize_interjections(text):
 
 
 
+# ----------------------------------------------------------------------------- audio tags
+# SkyrimNet may put audio tags into the text ([emotion-anger], <laugh> ...). Until they are
+# mapped to ZONOS3 controls they are cut out, so the model does not read them aloud.
+_TAG = re.compile(r"\[[A-Za-z][A-Za-z0-9_\- ]{0,40}\]|<\/?[A-Za-z][A-Za-z0-9_\- ]{0,40}>")
+
+
+def strip_tags(text):
+    tags = _TAG.findall(text)
+    if tags:
+        text = re.sub(r"\s{2,}", " ", _TAG.sub(" ", text)).strip()
+    return text, tags
+
+
 # ----------------------------------------------------------------------------- spy
 def _shape(value):
     if isinstance(value, dict):
@@ -266,25 +282,77 @@ def models():
     return {"object": "list", "data": [{"id": "zonos3", "object": "model", "owned_by": "zyphra"}]}
 
 
-@app.post("/v1/audio/speech")
-async def speech(request: Request):
+async def _payload(request):
     ctype = request.headers.get("content-type", "")
-    if ctype.startswith("multipart/"):
+    if ctype.startswith("multipart/") or ctype.startswith("application/x-www-form-urlencoded"):
         form = await request.form()
         payload = {}
         for k, v in form.multi_items():
             payload[k] = (await v.read()) if hasattr(v, "read") else v
-    else:
-        raw = await request.body()
-        try:
-            payload = json.loads(raw or b"{}")
-        except ValueError:
-            spy("/v1/audio/speech", ctype, {"unparsed_bytes": len(raw)})
-            return JSONResponse({"error": "body is not JSON"}, status_code=400)
-    spy("/v1/audio/speech", ctype, payload,
-        {"headers": {k: v for k, v in request.headers.items() if k.lower() not in ("authorization", "cookie")}})
+        return ctype, payload
+    raw = await request.body()
+    try:
+        return ctype, json.loads(raw or b"{}")
+    except ValueError:
+        return ctype, {"_unparsed_bytes": len(raw)}
 
+
+def _registered(voice_id):
+    if not isinstance(voice_id, str) or not re.fullmatch(r"[A-Za-z0-9_\-]{1,64}", voice_id):
+        return None
+    p = os.path.join(REGISTER_DIR, voice_id + ".wav")
+    if os.path.isfile(p):
+        with open(p, "rb") as f:
+            return f.read()
+    return None
+
+
+@app.post("/v1/audio/voices")
+async def register_voice(request: Request):
+    """SkyrimNet uploads a voice sample (ref_audio + ref_text) once and then speaks with voice=<voice_id>.
+    The id is a hash of the clip, so the same game voice always gets the same id, also after a restart."""
+    ctype, payload = await _payload(request)
+    spy("/v1/audio/voices", ctype, payload)
+    audio, key = None, None
+    for k in AUDIO_KEYS + ("file", "sample", "voice"):
+        audio = _decode_audio(payload.get(k))
+        if audio:
+            key = k
+            break
+    if not audio:
+        return JSONResponse({"error": "no reference audio (looked for ref_audio and similar)"}, status_code=400)
+    voice_id = "v" + hashlib.sha1(audio).hexdigest()[:20]
+    os.makedirs(REGISTER_DIR, exist_ok=True)
+    path = os.path.join(REGISTER_DIR, voice_id + ".wav")
+    if not os.path.isfile(path):
+        with open(path + ".tmp", "wb") as f:
+            f.write(audio)
+        os.replace(path + ".tmp", path)
+    name = payload.get("name") or payload.get("voice_name") or payload.get("display_name")
+    log.info("voice registered: %s (%s %d KB, transcript %s)", voice_id, key, len(audio) // 1024,
+             "yes" if any(isinstance(payload.get(k), str) and payload.get(k) for k in TRANSCRIPT_KEYS) else "no")
+    return {"voice_id": voice_id, "id": voice_id, "name": name if isinstance(name, str) else voice_id,
+            "object": "voice"}
+
+
+@app.get("/v1/audio/voices")
+def list_voices():
+    ids = sorted(f[:-4] for f in os.listdir(REGISTER_DIR) if f.endswith(".wav")) if os.path.isdir(REGISTER_DIR) else []
+    return {"object": "list", "data": [{"voice_id": i, "id": i, "object": "voice"} for i in ids]}
+
+
+@app.post("/v1/audio/speech")
+async def speech(request: Request):
+    ctype, payload = await _payload(request)
+    if "_unparsed_bytes" in payload:
+        spy("/v1/audio/speech", ctype, payload)
+        return JSONResponse({"error": "body is not JSON"}, status_code=400)
     text = next((payload[k] for k in TEXT_KEYS if isinstance(payload.get(k), str)), None)
+    text, tags = strip_tags(text or "")
+    # tags are short ASCII markers like [emotion-anger]: safe to record, no dialogue
+    spy("/v1/audio/speech", ctype, payload,
+        {"headers": {k: v for k, v in request.headers.items() if k.lower() not in ("authorization", "cookie")},
+         "audio_tags": tags})
     if not text:
         return JSONResponse({"error": "no input text"}, status_code=400)
 
@@ -297,8 +365,10 @@ async def speech(request: Request):
             break
     voice = payload.get("voice")
     if ref is None and voice is not None:
-        ref = _decode_audio(voice) or _voice_file(voice)
+        ref = _decode_audio(voice) or _registered(voice) or _voice_file(voice)
         ref_key = "voice" if ref else None
+        if ref is None:
+            log.warning("unknown voice %r: not registered and not in %s", str(voice)[:64], VOICES_DIR)
         if ref is None and isinstance(voice, str) and voice:
             gen.setdefault("speaker_embedding_id", voice)
     if ref:
@@ -326,8 +396,8 @@ async def speech(request: Request):
         return Response(body, status_code=status, media_type=headers.get("Content-Type", "application/json"))
 
     seconds = max(0, len(body) - 44) / (44100 * 2)
-    log.info("speech: %d chars, ref %s, stress %s, interjections fixed %d, %.1f s audio in %.2f s (seed %s)",
-             len(text), "%s %d KB" % (ref_key, len(ref) // 1024) if ref else "none", stress, fixed,
+    log.info("speech: %d chars, tags %d, ref %s, stress %s, interjections fixed %d, %.1f s audio in %.2f s (seed %s)",
+             len(text), len(tags), "%s %d KB" % (ref_key, len(ref) // 1024) if ref else "none", stress, fixed,
              seconds, elapsed, headers.get("X-Seed", "?"))
     if LOG_TEXT:
         log.info("text: %s", text_in)
