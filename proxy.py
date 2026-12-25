@@ -55,6 +55,8 @@ SPY_TEXT = os.environ.get("SPY_TEXT", "false").lower() == "true"
 LOG_TEXT = os.environ.get("LOG_TEXT", "false").lower() == "true"
 TIMEOUT = float(os.environ.get("UPSTREAM_TIMEOUT", "300"))
 CLIENT_SAMPLING = os.environ.get("CLIENT_SAMPLING", "false").lower() == "true"
+# Answer format for SkyrimNet: "" = as asked (wav 44.1 kHz), wav22, wav16, opus, mp3.
+OUT_FORMAT = os.environ.get("OUT_FORMAT", "").lower()
 
 # Field names SkyrimNet (or any OpenAI-style client) might use.
 TEXT_KEYS = ("input", "text")
@@ -251,6 +253,8 @@ def _convert(wav, fmt):
     if fmt in ("", "wav"):
         return wav, "audio/wav"
     args = {
+        "wav22": (["-f", "wav", "-ar", "22050", "-ac", "1", "-c:a", "pcm_s16le"], "audio/wav"),
+        "wav16": (["-f", "wav", "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le"], "audio/wav"),
         "pcm": (["-f", "s16le", "-ar", "24000", "-ac", "1"], "audio/pcm"),
         "mp3": (["-f", "mp3", "-b:a", "128k"], "audio/mpeg"),
         "opus": (["-f", "ogg", "-c:a", "libopus", "-b:a", "48k"], "audio/ogg"),
@@ -410,7 +414,11 @@ async def speech(request: Request):
              seconds, elapsed, headers.get("X-Seed", "?"))
     if LOG_TEXT:
         log.info("text: %s", text_in)
-    audio, media = _convert(body, str(payload.get("response_format") or "wav").lower())
+    fmt = str(payload.get("response_format") or "wav").lower()
+    if OUT_FORMAT and payload.get("model") != "zonos3":
+        fmt = OUT_FORMAT  # smaller answers through the SSH tunnel, whatever SkyrimNet asked for
+    audio, media = _convert(body, fmt)
+    log.info("answer: %s %d KB", fmt, len(audio) // 1024)
     return Response(audio, media_type=media, headers={"X-Seed": headers.get("X-Seed", "")})
 
 

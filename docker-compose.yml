@@ -19,6 +19,7 @@ services:
       # unload the big reference encoders after 60 s without use
       ZONOS3_ARGS: ${ZONOS3_ARGS:---reference-idle-unload 60}
       INTERJ_NORMALIZE: "true"   # rewrite moans to spellings ZONOS3 says well
+      OUT_FORMAT: "${OUT_FORMAT:-wav22}"   # answer to SkyrimNet: wav22 (half of wav), opus, wav16, "" = wav 44.1 kHz
       SPY: "true"
       SPY_TEXT: "false"
       LOG_TEXT: "false"
