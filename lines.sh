@@ -19,8 +19,8 @@ while IFS= read -r row; do
     for k in $SCALES; do
         kind="x$k"
         ctl=$(jq -c --argjson k "$k" '(.controls // {}) | with_entries(.value = (.value * $k * 100 | round / 100)) | with_entries(select(.value != 0))' <<<"$row")
-        body=$(jq -c --argjson c "$ctl" --argjson seed "$seed" \
-            '{model:"zonos3", input:.text, voice:.voice, x_stress:"off", seed:$seed, response_format:"wav"} + (if $c == {} then {} else {controls:$c} end)' <<<"$row")
+        body=$(jq -c --argjson c "$ctl" --argjson seed "$seed" --arg interj "${INTERJ:-on}" \
+            '{model:"zonos3", input:.text, voice:.voice, x_stress:"off", x_interj:$interj, seed:$seed, response_format:"wav"} + (if $c == {} then {} else {controls:$c} end)' <<<"$row")
         f="$OUT/$id-$v-$kind$([ "$SEEDS" != "$seed" ] && echo "-s$seed").wav"
         t0=$(date +%s.%N)
         code=$(curl -s -o "$f" -w '%{http_code}' -H 'Content-Type: application/json' -d "$body" "$P/v1/audio/speech")

@@ -125,6 +125,45 @@ def add_stress(text, mode):
     return _WORD.sub(word, marked)
 
 
+# ----------------------------------------------------------------------------- interjections
+INTERJ_NORMALIZE = os.environ.get("INTERJ_NORMALIZE", "true").lower() == "true"
+# ZONOS3-friendly spellings of Russian interjections (listening tests 2026-12-25).
+# Each rule: pattern (case-insensitive, whole word) -> replacement; case of the first letter is kept.
+_RULES = [
+    (r"а+-?а*х{2,}|а-а*х|а{2,}х+|а{3,}", "аах"),      # Ахх, А-ах, Аах(х), Ааа -> Аах
+    (r"х[ао]-?[ао]+х+|ха-а+|хаа+", "хах"),             # Хаах, Ха-ах, Ха-а, Хаа -> Хах
+    (r"да-?а{2,}|да(?:-а){3,}", "да-а-а"),              # Даааа, Да-а-а-а-а -> Да-а-а
+    (r"м+н+", "ммм"),                                   # Мнн -> Ммм
+    (r"о+-о+х+|о{2,}х+|охо|ох{2,}", "ох"),              # О-ох, Оо-ох, Ооох, Охо, Оххх -> Ох
+]
+_COMPILED = [(re.compile(r"(?<![А-Яа-яЁё])(" + p + r")(?![А-Яа-яЁё-])", re.I), r) for p, r in _RULES]
+_HAHA = re.compile(r"(?<![А-Яа-яЁё])[Хх]а\.{3}\s*[Хх]а\b")     # "Ха... ха..." -> "Хах"
+_OH_COMMA = re.compile(r"(?<![А-Яа-яЁё])([Оо]х)\.{3}")         # "Ох..." -> "Ох,"
+
+
+def _keep_case(src, rep):
+    return rep[0].upper() + rep[1:] if src[:1].isupper() else rep
+
+
+def normalize_interjections(text):
+    """Returns (text, number of replacements)."""
+    n = 0
+    text, k = _HAHA.subn(lambda m: _keep_case(m.group(0), "хах"), text); n += k
+    for rx, rep in _COMPILED:
+        def sub(m, rep=rep):
+            nonlocal n
+            w = m.group(1)
+            if w.lower() == rep:
+                return w
+            n += 1
+            return _keep_case(w, rep)
+        text = rx.sub(sub, text)
+    text, k = _OH_COMMA.subn(r"\1,", text); n += k
+    return text, n
+
+
+
+
 # ----------------------------------------------------------------------------- spy
 def _shape(value):
     if isinstance(value, dict):
@@ -271,7 +310,11 @@ async def speech(request: Request):
     lang = str(payload.get("language") or LANGUAGE).lower().replace("-", "_")
     lang = {"ru_ru": "ru", "en": "en_us", "en_us": "en_us"}.get(lang, lang)
     stress = str(payload.get("x_stress") or RU_STRESS).lower()
-    text_in = add_stress(text, stress) if lang == "ru" else text
+    fixed = 0
+    text_in = text
+    if lang == "ru" and INTERJ_NORMALIZE and str(payload.get("x_interj", "on")).lower() != "off":
+        text_in, fixed = normalize_interjections(text_in)
+    text_in = add_stress(text_in, stress) if lang == "ru" else text_in
 
     gen.update({"text": text_in, "language": lang, "stream": False, "format": "wav"})
     t0 = time.monotonic()
@@ -283,8 +326,8 @@ async def speech(request: Request):
         return Response(body, status_code=status, media_type=headers.get("Content-Type", "application/json"))
 
     seconds = max(0, len(body) - 44) / (44100 * 2)
-    log.info("speech: %d chars, ref %s, stress %s, %.1f s audio in %.2f s (seed %s)",
-             len(text), "%s %d KB" % (ref_key, len(ref) // 1024) if ref else "none", stress,
+    log.info("speech: %d chars, ref %s, stress %s, interjections fixed %d, %.1f s audio in %.2f s (seed %s)",
+             len(text), "%s %d KB" % (ref_key, len(ref) // 1024) if ref else "none", stress, fixed,
              seconds, elapsed, headers.get("X-Seed", "?"))
     if LOG_TEXT:
         log.info("text: %s", text_in)

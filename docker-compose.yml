@@ -18,12 +18,15 @@ services:
       ZONOS3_SPEAKER_MODE: ${ZONOS3_SPEAKER_MODE:-embedding}
       # unload the big reference encoders after 60 s without use
       ZONOS3_ARGS: ${ZONOS3_ARGS:---reference-idle-unload 60}
+      INTERJ_NORMALIZE: "true"   # rewrite moans to spellings ZONOS3 says well
       SPY: "true"
       SPY_TEXT: "false"
       LOG_TEXT: "false"
       BLOCK_EGRESS: "true"
     volumes:
       - ./workspace:/workspace
+      # proxy edits take effect on `docker compose restart`, no image rebuild
+      - ./proxy.py:/app/proxy.py:ro
     shm_size: "1g"
     cap_add:
       - NET_ADMIN
