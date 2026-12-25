@@ -1,0 +1,9 @@
+.git
+.idea
+.claude-tmp
+# Only the model folders go into the build, not voices, outputs or spy files.
+workspace/*
+!workspace/models
+*.md
+*.wav
+docker-compose.yml

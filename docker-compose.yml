@@ -1,0 +1,32 @@
+# Local test on the laptop:  docker compose up -d   then   docker exec zonos3-skyrim lab.sh
+# 7870 -> the proxy (SkyrimNet OpenAI-compatible TTS endpoint http://localhost:7870)
+#         7860 stays free for the Chatterbox tunnel.
+# 1919 -> zonos3-server itself, studio UI at http://localhost:1919
+services:
+  zonos3:
+    image: deesthortered/zonos3-skyrim:0.1
+    container_name: zonos3-skyrim
+    ports:
+      - "7870:7860"
+      - "1919:1919"
+    environment:
+      ZONOS3_HOST: 0.0.0.0
+      ZONOS3_DEVICE: ${ZONOS3_DEVICE:-gpu}
+      RU_STRESS: ${RU_STRESS:-acute}
+      SPY: "true"
+      SPY_TEXT: "false"
+      LOG_TEXT: "false"
+      BLOCK_EGRESS: "true"
+    volumes:
+      - ./workspace:/workspace
+    shm_size: "1g"
+    cap_add:
+      - NET_ADMIN
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    restart: "no"

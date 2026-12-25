@@ -1,0 +1,11 @@
+# name = file in "Skyrim - Voices_ru0.bsa" (same paths as SkyrimNet config\VoiceSamples.yaml)
+lydia_eventoned   = sound\voice\skyrim.esm\femaleeventoned\ms01_ms01margretinfoinvisi_000d6686_2.fuz
+delphine          = sound\voice\skyrim.esm\femaleuniquedelphine\mq201_mq201delphineintrori_000410d4_1.fuz
+serana            = sound\voice\dawnguard.esm\dlc1seranavoice\dlc1vq05_dlc1vq05relations_00014f82_1.fuz
+femalenord        = sound\voice\skyrim.esm\femalenord\dialogueguardsgeneral__000dd08b_1.fuz
+femalecommander   = sound\voice\skyrim.esm\femalecommander\cw_cwcampaignfieldcomissio_000221e8_1.fuz
+femaleelfhaughty  = sound\voice\skyrim.esm\femaleelfhaughty\dbeviction_dbnazireviction_0006f99f_1.fuz
+malenord          = sound\voice\skyrim.esm\malenord\darkbrothe_nightgatehadrin_000da678_3.fuz
+malebrute         = sound\voice\skyrim.esm\malebrute\db07_db07playerphrasetopic_00028e27_2.fuz
+maleguard         = sound\voice\skyrim.esm\maleguard\dialoguewi_windhelmhellos_000da666_1.fuz
+malekhajiit       = sound\voice\skyrim.esm\malekhajiit\wemaiqthel_wemaiqtheliarhe_000b9df0_1.fuz

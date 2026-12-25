@@ -1,0 +1,12 @@
+# Fills workspace/models/gguf from Hugging Face, without Python on the host:
+#
+#   docker build -f Dockerfile.models -o workspace/models/gguf .
+#
+# Only needed once (or after a model bump). The main Dockerfile copies the
+# result and downloads no model itself.
+FROM python:3.12-slim AS fetch
+COPY fetch-models.py /fetch-models.py
+RUN python /fetch-models.py /out
+
+FROM scratch
+COPY --from=fetch /out/ /
