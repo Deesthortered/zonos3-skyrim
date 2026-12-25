@@ -77,7 +77,7 @@ ENV PATH=/opt/zonos3/bin:$PATH \
 COPY workspace/models/gguf /opt/zonos3/gguf
 
 COPY proxy.py /app/proxy.py
-COPY start.sh check.sh lab.sh init-ssh.sh /usr/local/bin/
+COPY start.sh check.sh lab.sh lines.sh init-ssh.sh /usr/local/bin/
 RUN dos2unix /app/proxy.py /usr/local/bin/*.sh && chmod 755 /usr/local/bin/*.sh && \
     test -s /opt/zonos3/gguf/backbone-ptq.gguf && test -s /opt/zonos3/gguf/zac-keep2.gguf && \
     ! ldd /opt/zonos3/bin/zonos3-server | grep "not found" | grep -v "libcuda.so" && \
@@ -88,7 +88,7 @@ ENV ZONOS3_GGUF=/opt/zonos3/gguf/backbone-ptq.gguf \
     ZONOS3_PORT=1919 \
     PROXY_PORT=7860 \
     TTS_LANGUAGE=ru \
-    RU_STRESS=acute \
+    RU_STRESS=off \
     SPY=true \
     LOG_TEXT=false \
     BLOCK_EGRESS=true \

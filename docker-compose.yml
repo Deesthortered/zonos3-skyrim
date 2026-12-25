@@ -12,7 +12,7 @@ services:
     environment:
       ZONOS3_HOST: 0.0.0.0
       ZONOS3_DEVICE: ${ZONOS3_DEVICE:-gpu}
-      RU_STRESS: ${RU_STRESS:-acute}
+      RU_STRESS: ${RU_STRESS:-off}   # acute sounded worse (listening test 2026-12-25)
       # embedding = voice "fingerprint" via spk-encoder (45 MB). reference = raw-clip cloning,
       # loads zac-encoder + ssl-teacher (~5.6 GB) onto the GPU: too much for the 6 GB laptop.
       ZONOS3_SPEAKER_MODE: ${ZONOS3_SPEAKER_MODE:-embedding}
