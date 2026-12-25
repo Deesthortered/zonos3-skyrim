@@ -71,7 +71,7 @@ SkyrimNet, и прокси подстроим под них.
 | --- | --- | --- |
 | `RU_STRESS` | `acute` | `off` / `acute` (знак ударения U+0301) / `plus` (`+` перед гласной) |
 | `ZONOS3_DEVICE` | `gpu` | `cpu` — без видеокарты |
-| `ZONOS3_SPEAKER_MODE` | пусто | `reference` / `embedding` — режим клонирования |
+| `ZONOS3_SPEAKER_MODE` | `embedding` (compose) | `embedding` — «слепок» голоса, мало памяти; `reference` — по сырому образцу, +5,6 ГБ видеопамяти |
 | `SPY`, `SPY_MAX` | `true`, `20` | сохранять форму запросов |
 | `SPY_TEXT`, `LOG_TEXT` | `false` | писать текст реплик (только для отладки) |
 | `ZONOS3_ARGS` | пусто | доп. флаги `zonos3-server` |
